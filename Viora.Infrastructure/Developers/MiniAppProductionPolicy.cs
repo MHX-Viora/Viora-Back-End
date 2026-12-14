@@ -43,7 +43,7 @@ public sealed class MiniAppProductionPolicy(AppDbContext db, TimeProvider clock,
         { x.AppId, x.DeveloperAccountId, x.Developer.SecurityVersion, x.Developer.Status, x.Developer.LockedUntil }).SingleAsync(ct);
         var state = await db.MiniAppOperationalStates.AsNoTracking().SingleAsync(x => x.MiniAppId == appId, ct);
         var proof = await db.MiniAppDomainVerifications.AsNoTracking().Where(x => x.MiniAppId == appId && x.Hostname == target.Snapshot.Domain &&
-            x.Status == MiniAppDomainStatus.Verified && x.RevokedAt == null && x.ExpiresAt > now)
+            x.Status == MiniAppDomainStatus.Verified && x.RevokedAt == null)
             .Select(x => new { x.Id, x.Version, x.ExpiresAt }).SingleOrDefaultAsync(ct) ?? throw Unavailable();
         var fingerprint = MiniAppReviewAuditService.Hash(new { target.Publication.Id, target.Publication.ConcurrencyToken,
             target.Version.SnapshotHash, owner, OperationalRevision = state.ConcurrencyToken, state.Status, proof });

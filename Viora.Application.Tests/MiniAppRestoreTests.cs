@@ -8,12 +8,13 @@ using Xunit;
 
 public sealed class MiniAppRestoreTests
 {
-    private sealed class ExpireProof(SandboxClock clock) : SaveChangesInterceptor
+    private sealed class RevokeProof(SandboxClock clock) : SaveChangesInterceptor
     {
-        public override ValueTask<InterceptionResult<int>> SavingChangesAsync(DbContextEventData e, InterceptionResult<int> result, CancellationToken ct = default)
+        public override async ValueTask<InterceptionResult<int>> SavingChangesAsync(DbContextEventData e, InterceptionResult<int> result, CancellationToken ct = default)
         {
-            if (e.Context!.ChangeTracker.Entries<MiniAppReviewAction>().Any(x => x.State == EntityState.Added && x.Entity.Action == MiniAppReviewActionKind.Restored)) clock.Now += TimeSpan.FromSeconds(2);
-            return base.SavingChangesAsync(e, result, ct);
+            if (e.Context!.ChangeTracker.Entries<MiniAppReviewAction>().Any(x => x.State == EntityState.Added && x.Entity.Action == MiniAppReviewActionKind.Restored))
+                await ((AppDbContext)e.Context).MiniAppDomainVerifications.ExecuteUpdateAsync(s => s.SetProperty(x => x.RevokedAt, clock.Now.UtcDateTime), ct);
+            return await base.SavingChangesAsync(e, result, ct);
         }
     }
     [Theory]
@@ -23,8 +24,7 @@ public sealed class MiniAppRestoreTests
     {
         await using var f = await SandboxFixture.Create(); var publication = await MiniAppUnpublishingTests.Published(f); var actor = await MiniAppReviewAdminReadTests.Admin(f);
         var suspended = await MiniAppModerationTests.Service(f).SuspendAsync(actor.Admin, actor.Session, f.App.AppId, MiniAppModerationTests.Command(publication), default);
-        await f.Db.MiniAppDomainVerifications.ExecuteUpdateAsync(s => s.SetProperty(x => x.ExpiresAt, f.Clock.Now.UtcDateTime.AddSeconds(1)));
-        var options = new DbContextOptionsBuilder<AppDbContext>().UseSqlite(f.Db.Database.GetDbConnection()); if (duringAudit) options.AddInterceptors(new ExpireProof(f.Clock));
+        var options = new DbContextOptionsBuilder<AppDbContext>().UseSqlite(f.Db.Database.GetDbConnection()); if (duringAudit) options.AddInterceptors(new RevokeProof(f.Clock));
         await using var db = new AppDbContext(options.Options);
         var fetcher = new MiniAppReviewReadinessTests.Fetcher { DuringFetch = duringAudit ? null : async () =>
             { await db.MiniAppDomainVerifications.ExecuteUpdateAsync(s => s.SetProperty(x => x.RevokedAt, f.Clock.Now.UtcDateTime).SetProperty(x => x.Status, MiniAppDomainStatus.Revoked)); } };
@@ -56,13 +56,13 @@ public sealed class MiniAppRestoreTests
         Assert.Equal(MiniAppPublicationStatus.Suspended, await f.Db.MiniAppPublications.Where(x => x.Id == publication.Publication.Id).Select(x => x.Status).SingleAsync());
     }
     [Fact]
-    public async Task RestoreCannotOverrideExpiredDomainOrStaleOperationalRevision()
+    public async Task RestoreCannotOverrideRevokedDomainOrStaleOperationalRevision()
     {
         await using var f = await SandboxFixture.Create(); var publication = await MiniAppUnpublishingTests.Published(f);
         var actor = await MiniAppReviewAdminReadTests.Admin(f); var service = MiniAppModerationTests.Service(f);
         var suspended = await service.SuspendAsync(actor.Admin, actor.Session, f.App.AppId, MiniAppModerationTests.Command(publication), default);
         await Assert.ThrowsAsync<DeveloperAuthException>(() => service.RestoreAsync(actor.Admin, actor.Session, f.App.AppId, Command(suspended) with { OperationalRevision = Guid.NewGuid() }, default));
-        await f.Db.MiniAppDomainVerifications.ExecuteUpdateAsync(s => s.SetProperty(x => x.ExpiresAt, f.Clock.Now.UtcDateTime.AddSeconds(-1)));
+        await f.Db.MiniAppDomainVerifications.ExecuteUpdateAsync(s => s.SetProperty(x => x.RevokedAt, f.Clock.Now.UtcDateTime.AddSeconds(-1)));
         await Assert.ThrowsAsync<DeveloperAuthException>(() => service.RestoreAsync(actor.Admin, actor.Session, f.App.AppId, Command(suspended), default));
         Assert.Equal(MiniAppOperationalStatus.Suspended, await f.Db.MiniAppOperationalStates.Select(x => x.Status).SingleAsync());
         Assert.Equal(5, await f.Db.MiniAppReviewNotifications.CountAsync());

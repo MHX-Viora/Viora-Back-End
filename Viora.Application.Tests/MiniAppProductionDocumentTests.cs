@@ -14,7 +14,7 @@ public sealed class MiniAppProductionDocumentTests
         await Assert.ThrowsAsync<DeveloperAuthException>(() => service.DocumentAsync(f.SessionId, null, f.Cookie, default));
         await Assert.ThrowsAsync<DeveloperAuthException>(() => service.DocumentAsync(f.SessionId, f.Credential, null, default));
         await Assert.ThrowsAsync<DeveloperAuthException>(() => service.ContextAsync(f.SessionId, f.Credential, null, f.Cookie, default));
-        await f.F.Db.MiniAppDomainVerifications.ExecuteUpdateAsync(s => s.SetProperty(x => x.ExpiresAt, f.F.Clock.Now.UtcDateTime));
+        await f.F.Db.MiniAppDomainVerifications.ExecuteUpdateAsync(s => s.SetProperty(x => x.RevokedAt, f.F.Clock.Now.UtcDateTime));
         await Assert.ThrowsAsync<DeveloperAuthException>(() => service.DocumentAsync(f.SessionId, f.Credential, f.Cookie, default));
     }
 }

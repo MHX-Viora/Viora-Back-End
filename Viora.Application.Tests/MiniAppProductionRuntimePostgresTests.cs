@@ -41,7 +41,7 @@ public sealed class MiniAppProductionRuntimePostgresTests
         f.F.Db.AddRange(account, new RefreshToken { AccountId = account.Id, SessionId = Guid.NewGuid(),
             TokenHash = "unrelated-runtime-fixture", ExpiresAt = f.F.Clock.Now.UtcDateTime.AddHours(1) });
         await f.F.Db.SaveChangesAsync();
-        await f.F.Db.MiniAppDomainVerifications.ExecuteUpdateAsync(s => s.SetProperty(x => x.ExpiresAt, f.F.Clock.Now.UtcDateTime));
+        await f.F.Db.MiniAppDomainVerifications.ExecuteUpdateAsync(s => s.SetProperty(x => x.RevokedAt, f.F.Clock.Now.UtcDateTime));
         await Assert.ThrowsAsync<DeveloperAuthException>(() => f.Service().ContextAsync(f.SessionId, f.Credential, f.Nonce, f.Cookie, default));
         var session = await f.F.Db.Set<MiniAppProductionHostSession>().AsNoTracking().SingleAsync();
         Assert.NotNull(session.ClosedAt); Assert.Null(session.RuntimeCredentialHash);

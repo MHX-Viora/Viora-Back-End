@@ -40,7 +40,7 @@ public sealed class MiniAppProductionLaunchTests
         var fetcher = new MiniAppReviewReadinessTests.Fetcher { DuringFetch = async () =>
         {
             Assert.Null(f.Db.Database.CurrentTransaction);
-            await f.Db.MiniAppDomainVerifications.ExecuteUpdateAsync(s => s.SetProperty(x => x.ExpiresAt, f.Clock.Now.UtcDateTime));
+            await f.Db.MiniAppDomainVerifications.ExecuteUpdateAsync(s => s.SetProperty(x => x.RevokedAt, f.Clock.Now.UtcDateTime));
         } };
         await Assert.ThrowsAsync<DeveloperAuthException>(() => Service(f, provider, binding, fetcher).LaunchAsync(f.App.AppId,
             MiniAppProductionActor.Anonymous, new(Guid.NewGuid(), "Web", prepared.Public.BindingId, prepared.Public.BrowserNonce), default));

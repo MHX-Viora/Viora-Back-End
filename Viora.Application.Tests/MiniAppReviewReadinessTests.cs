@@ -71,7 +71,7 @@ public sealed class MiniAppReviewReadinessTests
     {
         await using var f = await SandboxFixture.Create(); var draft = await Ready(f);
         if (invalid == "executor") f.Options.ExecutorKey = "";
-        if (invalid == "proof") f.Proof.ExpiresAt = f.Clock.Now.UtcDateTime.AddSeconds(-1);
+        if (invalid == "proof") f.Proof.RevokedAt = f.Clock.Now.UtcDateTime;
         if (invalid == "drift") f.App.Name = "Uncaptured change";
         await f.Db.SaveChangesAsync();
         var result = await Service(f).PrepareAsync(f.Actor.Id, f.Source.Id, f.App.AppId, draft.Id, default);

@@ -35,7 +35,7 @@ public sealed class MiniAppProductionEligibilityTests
     [InlineData("developer")]
     [InlineData("locked")]
     [InlineData("domain")]
-    [InlineData("expired-domain")]
+    [InlineData("revoked-domain")]
     [InlineData("future-publication")]
     public async Task PublicEligibilityRechecksPublicationSafetyAndRejectsEveryBypass(string change)
     {
@@ -53,7 +53,7 @@ public sealed class MiniAppProductionEligibilityTests
             case "developer": await f.Db.DeveloperAccounts.ExecuteUpdateAsync(s => s.SetProperty(x => x.Status, DeveloperStatus.Suspended)); break;
             case "locked": await f.Db.DeveloperAccounts.ExecuteUpdateAsync(s => s.SetProperty(x => x.LockedUntil, now.AddMinutes(5))); break;
             case "domain": await f.Db.MiniAppDomainVerifications.ExecuteUpdateAsync(s => s.SetProperty(x => x.RevokedAt, now).SetProperty(x => x.Status, MiniAppDomainStatus.Revoked)); break;
-            case "expired-domain": await f.Db.MiniAppDomainVerifications.ExecuteUpdateAsync(s => s.SetProperty(x => x.ExpiresAt, now)); break;
+            case "revoked-domain": await f.Db.MiniAppDomainVerifications.ExecuteUpdateAsync(s => s.SetProperty(x => x.RevokedAt, now)); break;
             case "future-publication": await f.Db.MiniAppPublications.ExecuteUpdateAsync(s => s.SetProperty(x => x.PublishedAt, now.AddMinutes(1))); break;
 
         }

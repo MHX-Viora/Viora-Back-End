@@ -15,7 +15,7 @@ public sealed class MiniAppProductionCatalogPostgresTests
         var removed = await MiniAppProductionCatalogTests.AddUnitPublication(f, 'b', sso);
         var newest = await MiniAppProductionCatalogTests.AddUnitPublication(f, 'c', sso);
         await f.Db.MiniAppDomainVerifications.Where(x => x.MiniAppId == removed.Id)
-            .ExecuteUpdateAsync(s => s.SetProperty(x => x.ExpiresAt, f.Clock.Now.UtcDateTime));
+            .ExecuteUpdateAsync(s => s.SetProperty(x => x.RevokedAt, f.Clock.Now.UtcDateTime));
         var service = MiniAppProductionCatalogTests.Service(f);
         var page = await service.ListAsync(new(1, 1), default);
         Assert.Equal(2, page.Total);

@@ -41,7 +41,7 @@ public sealed class MiniAppPublicCatalogService(AppDbContext db, TimeProvider cl
         join app in db.MiniApps.AsNoTracking() on item.MiniAppId equals app.Id
         where item.SnapshotHash == version.SnapshotHash
             && db.MiniAppDomainVerifications.Any(proof => proof.MiniAppId == item.MiniAppId && proof.Hostname == item.Domain
-                && proof.Status == MiniAppDomainStatus.Verified && proof.RevokedAt == null && proof.ExpiresAt > now)
+                && proof.Status == MiniAppDomainStatus.Verified && proof.RevokedAt == null)
             && bridgeEnabled
         select new CatalogRow { AppId = app.AppId, Projection = item };
 

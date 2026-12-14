@@ -66,9 +66,9 @@ public sealed class MiniAppBridgeService(AppDbContext db, SandboxTestService san
         if (!Uri.TryCreate(url, UriKind.Absolute, out var site) || site.Scheme != "https" || site.UserInfo.Length != 0 ||
             site.Fragment.Length != 0 || site.GetLeftPart(UriPartial.Authority) == options.Value.AllowedHostOrigin ||
             !await db.MiniAppDomainVerifications.AsNoTracking().AnyAsync(x => x.MiniAppId == app.Id && x.Hostname == site.IdnHost &&
-                x.Status == MiniAppDomainStatus.Verified && x.RevokedAt == null && x.ExpiresAt > Now, ct)) throw Error("INVALID_ORIGIN");
+                x.Status == MiniAppDomainStatus.Verified && x.RevokedAt == null, ct)) throw Error("INVALID_ORIGIN");
         var proof = await db.MiniAppDomainVerifications.AsNoTracking().Where(x => x.MiniAppId == app.Id && x.Hostname == site.IdnHost &&
-            x.Status == MiniAppDomainStatus.Verified && x.RevokedAt == null && x.ExpiresAt > Now).Select(x => x.Version).FirstAsync(ct);
+            x.Status == MiniAppDomainStatus.Verified && x.RevokedAt == null).Select(x => x.Version).FirstAsync(ct);
         policy += ":" + proof;
         return (app, site.AbsoluteUri, policy);
     }

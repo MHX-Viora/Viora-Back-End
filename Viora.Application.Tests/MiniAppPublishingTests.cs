@@ -48,21 +48,21 @@ public sealed class MiniAppPublishingTests
         Assert.Empty(await f.Db.MiniAppPublications.ToListAsync());
     }
 
-    private sealed class Expire(SandboxClock clock) : SaveChangesInterceptor
+    private sealed class RevokeProof(SandboxClock clock) : SaveChangesInterceptor
     {
-        public override ValueTask<InterceptionResult<int>> SavingChangesAsync(DbContextEventData e, InterceptionResult<int> result, CancellationToken ct = default)
+        public override async ValueTask<InterceptionResult<int>> SavingChangesAsync(DbContextEventData e, InterceptionResult<int> result, CancellationToken ct = default)
         {
-            if (e.Context!.ChangeTracker.Entries<MiniAppReviewAction>().Any(x => x.State == EntityState.Added && x.Entity.Action == MiniAppReviewActionKind.Published)) clock.Now += TimeSpan.FromSeconds(2);
-            return base.SavingChangesAsync(e, result, ct);
+            if (e.Context!.ChangeTracker.Entries<MiniAppReviewAction>().Any(x => x.State == EntityState.Added && x.Entity.Action == MiniAppReviewActionKind.Published))
+                await ((AppDbContext)e.Context).MiniAppDomainVerifications.ExecuteUpdateAsync(s => s.SetProperty(x => x.RevokedAt, clock.Now.UtcDateTime), ct);
+            return await base.SavingChangesAsync(e, result, ct);
         }
     }
     [Fact]
-    public async Task ProofExpiryDuringAuditRollsBackPublicationStateAndOutbox()
+    public async Task ProofRevocationDuringAuditRollsBackPublicationStateAndOutbox()
     {
         await using var f = await SandboxFixture.Create(); var approved = await MiniAppPublishingReadinessTests.Approved(f);
-        await f.Db.MiniAppDomainVerifications.ExecuteUpdateAsync(s => s.SetProperty(x => x.ExpiresAt, f.Clock.Now.UtcDateTime.AddSeconds(1)));
         var ready = (await MiniAppReviewReadinessTests.Service(f).PublicationAsync(f.Actor.Id, f.Source.Id, f.App.AppId, approved.VersionId, default)).Readiness;
-        await using var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseSqlite(f.Db.Database.GetDbConnection()).AddInterceptors(new Expire(f.Clock)).Options);
+        await using var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseSqlite(f.Db.Database.GetDbConnection()).AddInterceptors(new RevokeProof(f.Clock)).Options);
         await Assert.ThrowsAsync<DeveloperAuthException>(() => Service(f, db).PublishAsync(f.Actor.Id, f.Source.Id, f.App.AppId, Command(ready), default));
         Assert.Empty(await f.Db.MiniAppPublications.ToListAsync()); Assert.Empty(await f.Db.MiniAppOperationalStates.ToListAsync());
         Assert.Equal(3, await f.Db.MiniAppReviewNotifications.CountAsync());
