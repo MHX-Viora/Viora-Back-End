@@ -163,7 +163,7 @@ public sealed class MiniAppReadinessService(AppDbContext db, MiniAppReviewAccess
         if (app.Developer.Status != DeveloperStatus.Active || app.Developer.LockedUntil > Now) blockers.Add("DEVELOPER_UNAVAILABLE");
         if (state?.Status == MiniAppOperationalStatus.Suspended || state == null && app.Status == MiniAppStatus.Suspended) blockers.Add("APP_SUSPENDED");
         if (new[] { snapshot.LogoUrl, snapshot.ShortDescription, snapshot.Description, snapshot.WebsiteUrl, snapshot.PrivacyPolicyUrl, snapshot.TermsOfServiceUrl, snapshot.SupportEmail }.Any(string.IsNullOrWhiteSpace)) blockers.Add("METADATA_INCOMPLETE");
-        if (proof is not { Status: MiniAppDomainStatus.Verified } || proof.ExpiresAt <= Now) blockers.Add("DOMAIN_UNVERIFIED");
+        if (proof is not { Status: MiniAppDomainStatus.Verified }) blockers.Add("DOMAIN_UNVERIFIED");
         if (version.LogoUploadId is { } logo && !await db.MiniAppLogoUploads.AnyAsync(x => x.Id == logo && x.DeveloperAccountId == app.DeveloperAccountId && x.Url == snapshot.LogoUrl, ct)) blockers.Add("VERSION_LOGO_UNAVAILABLE");
         if (probe)
         {

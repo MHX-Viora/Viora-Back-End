@@ -50,14 +50,16 @@ public sealed class MiniAppIntegrationService(AppDbContext db, MiniAppSecretProt
         return Map(app);
     }
 
+    // Expiry limits an unverified challenge; successful ownership lasts until revoked.
+    private bool ChallengeExpired(MiniAppDomainVerification row) => row.Status != MiniAppDomainStatus.Verified && row.ExpiresAt <= Now;
     private MiniAppDomainDto DomainDto(MiniApp app, MiniAppDomainVerification? row)
     {
         var host = MiniAppDomainLifecycle.Host(app.WebsiteUrl);
         if (host is null || row is null || row.Hostname != host || row.RevokedAt is not null)
             return new(host, "Pending", null, null, null, null, null, null, host is null ? "Lưu Website URL trước khi tải file xác minh." : "Tải file xác minh để bắt đầu.");
-        var expired = row.ExpiresAt <= Now;
+        var expired = ChallengeExpired(row);
         return new(host, expired ? "Expired" : row.Status.ToString(), row.VerificationFileName, $"https://{host}/{row.VerificationFileName}",
-            row.VerifiedAt, row.LastCheckedAt, row.ExpiresAt, expired ? "CHALLENGE_EXPIRED" : row.LastErrorCode,
+            row.VerifiedAt, row.LastCheckedAt, row.Status == MiniAppDomainStatus.Verified ? null : row.ExpiresAt, expired ? "CHALLENGE_EXPIRED" : row.LastErrorCode,
             expired ? "File xác minh đã hết hạn. Hãy tạo lại file." : row.LastErrorCode is null ? null : ErrorMessage(row.LastErrorCode));
     }
     public async Task<MiniAppDomainDto> Domain(Guid owner, string appId, CancellationToken ct)
@@ -67,7 +69,7 @@ public sealed class MiniAppIntegrationService(AppDbContext db, MiniAppSecretProt
     private async Task<MiniAppDomainVerification> EnsureChallenge(MiniApp app, bool regenerate, CancellationToken ct)
     {
         var host = RequireHost(app); var row = await Current(app, ct);
-        if (!regenerate && row is not null && row.Hostname == host && row.ExpiresAt > Now) return row;
+        if (!regenerate && row is not null && row.Hostname == host && !ChallengeExpired(row)) return row;
         await MiniAppDomainLifecycle.Revoke(db, app.Id, ct, host);
         if (row is not null) db.Entry(row).State = EntityState.Detached;
         Touch(app); return MiniAppDomainLifecycle.Create(db, app, host, protector);
@@ -93,7 +95,7 @@ public sealed class MiniAppIntegrationService(AppDbContext db, MiniAppSecretProt
     public async Task<MiniAppDomainDto> Verify(Guid owner, string appId, CancellationToken ct)
     {
         var app = await Own(owner, appId, ct); var host = RequireHost(app); var row = await Current(app, ct);
-        if (row is null || row.Hostname != host || row.ExpiresAt <= Now)
+        if (row is null || row.Hostname != host || ChallengeExpired(row))
             throw new DeveloperAuthException(409, "CHALLENGE_EXPIRED", "Chưa có file xác minh hợp lệ hoặc file đã hết hạn. Hãy tải hoặc tạo lại file.");
         string? error = null;
         try
@@ -104,11 +106,11 @@ public sealed class MiniAppIntegrationService(AppDbContext db, MiniAppSecretProt
         }
         catch (PublicFetchException ex) { error = ex.Code; }
         // Network I/O runs outside a DB transaction; both CAS tokens guard the result against concurrent writes.
-        if (row.ExpiresAt <= Now) throw new DeveloperAuthException(409, "CHALLENGE_EXPIRED", "File xác minh đã hết hạn trong khi kiểm tra. Hãy tạo lại file.");
+        if (ChallengeExpired(row)) throw new DeveloperAuthException(409, "CHALLENGE_EXPIRED", "File xác minh đã hết hạn trong khi kiểm tra. Hãy tạo lại file.");
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         Touch(app); row.Version = Guid.NewGuid(); row.LastCheckedAt = Now;
         row.LastErrorCode = error; row.Status = error is null ? MiniAppDomainStatus.Verified : MiniAppDomainStatus.Failed;
-        if (error is null) { row.VerifiedAt = Now; row.ExpiresAt = Now.AddDays(30); }
+        if (error is null) row.VerifiedAt = Now;
         Audit(app, error is null ? "domain.verified" : "domain.verification_failed");
         await db.SaveChangesAsync(ct); await tx.CommitAsync(ct); return DomainDto(app, row);
     }
@@ -134,7 +136,7 @@ public sealed class MiniAppIntegrationService(AppDbContext db, MiniAppSecretProt
         Check("category", MiniAppInput.Categories.Contains(app.Category), "Chưa có danh mục hợp lệ.");
         Check("description", !string.IsNullOrWhiteSpace(app.ShortDescription) && !string.IsNullOrWhiteSpace(app.Description), "Bổ sung mô tả ngắn và giới thiệu chi tiết.");
         Check("website", ValidUrl(app.WebsiteUrl), "Chưa có Website URL HTTPS hợp lệ.");
-        Check("domain", row is { Status: MiniAppDomainStatus.Verified, RevokedAt: null } && row.Hostname == MiniAppDomainLifecycle.Host(app.WebsiteUrl) && row.ExpiresAt > Now, "Domain chưa xác minh hoặc proof đã hết hạn.");
+        Check("domain", row is { Status: MiniAppDomainStatus.Verified, RevokedAt: null } && row.Hostname == MiniAppDomainLifecycle.Host(app.WebsiteUrl), "Domain chưa xác minh hoặc đã bị thu hồi.");
         Check("supportEmail", ValidEmail(app.SupportEmail), "Chưa có email hỗ trợ hợp lệ.");
         var policies = await Task.WhenAll(Policy("privacyPolicy", app.PrivacyPolicyUrl, ct), Policy("termsOfService", app.TermsOfServiceUrl, ct));
         checks.AddRange(policies);
@@ -143,8 +145,6 @@ public sealed class MiniAppIntegrationService(AppDbContext db, MiniAppSecretProt
         var hostname = MiniAppDomainLifecycle.Host(app.WebsiteUrl);
         var currentDomain = await db.MiniAppDomainVerifications.AsNoTracking().Where(x => x.MiniAppId == app.Id && x.Hostname == hostname && x.RevokedAt == null).Select(x => new { x.Version, x.ExpiresAt }).SingleOrDefaultAsync(ct);
         if (current != version || currentDomain?.Version != domainVersion) throw new DeveloperAuthException(409, "CONFIGURATION_CHANGED", "Cấu hình vừa thay đổi. Hãy kiểm tra lại.");
-        if (currentDomain is not null && currentDomain.ExpiresAt <= Now)
-            checks[checks.FindIndex(x => x.Key == "domain")] = new("domain", "required", "failed", "Proof domain đã hết hạn. Hãy xác minh lại.");
         checks.Add(new("sandboxRuntime", "warning", "warning", "Sandbox runtime sẽ có ở giai đoạn sau."));
         checks.Add(new("adminReview", "warning", "warning", "Gửi kiểm duyệt sẽ có ở giai đoạn sau."));
         return new(checks.Where(x => x.Requirement == "required").All(x => x.Status == "passed"), false, false, false, false, Now, checks.ToArray());

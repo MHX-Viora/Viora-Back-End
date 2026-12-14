@@ -25,11 +25,11 @@ public sealed class MiniAppProductionLaunchPostgresTests
         {
             await contender.Database.ExecuteSqlRawAsync("SET LOCAL lock_timeout = '300ms'");
             var error = await Assert.ThrowsAsync<PostgresException>(() => contender.Database.ExecuteSqlInterpolatedAsync(
-                $"UPDATE \"MiniAppDomainVerifications\" SET \"ExpiresAt\"={f.Clock.Now.UtcDateTime} WHERE \"MiniAppId\"={f.App.Id}"));
+                $"UPDATE \"MiniAppDomainVerifications\" SET \"RevokedAt\"={f.Clock.Now.UtcDateTime} WHERE \"MiniAppId\"={f.App.Id}"));
             Assert.Equal(PostgresErrorCodes.LockNotAvailable, error.SqlState); await blocked.RollbackAsync();
         }
         await tx.CommitAsync();
-        await contender.Database.ExecuteSqlInterpolatedAsync($"UPDATE \"MiniAppDomainVerifications\" SET \"ExpiresAt\"={f.Clock.Now.UtcDateTime} WHERE \"MiniAppId\"={f.App.Id}");
+        await contender.Database.ExecuteSqlInterpolatedAsync($"UPDATE \"MiniAppDomainVerifications\" SET \"RevokedAt\"={f.Clock.Now.UtcDateTime} WHERE \"MiniAppId\"={f.App.Id}");
         await Assert.ThrowsAsync<DeveloperAuthException>(() => new MiniAppProductionPolicy(contender, f.Clock, MiniAppProductionLaunchTests.Options()).ReadAsync(f.App.Id, default));
     }
     [Fact]

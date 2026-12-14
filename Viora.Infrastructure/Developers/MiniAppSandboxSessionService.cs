@@ -107,7 +107,7 @@ public sealed class MiniAppSandboxSessionService(AppDbContext db, MiniAppSandbox
         var proof=await db.MiniAppDomainVerifications.AsNoTracking().SingleOrDefaultAsync(x=>x.MiniAppId==app.Id && x.Hostname==hostname && x.RevokedAt==null,ct);
         var website=PublicWebAddress.Normalize(app.WebsiteUrl); var uri=new Uri(website); var origin=uri.GetLeftPart(UriPartial.Authority);
         if(client is not {SandboxEnabled:true} ||
-            proof is not {Status:MiniAppDomainStatus.Verified} || proof.ExpiresAt<=Now || proof.Hostname!=uri.IdnHost.ToLowerInvariant() ||
+            proof is not {Status:MiniAppDomainStatus.Verified} || proof.Hostname!=uri.IdnHost.ToLowerInvariant() ||
             new[]{options.PortalOrigin,options.HostOrigin,options.Issuer}.Any(value=>new Uri(value).GetLeftPart(UriPartial.Authority)==origin))
             throw new DeveloperAuthException(403,"SANDBOX_CONFIGURATION_UNAVAILABLE","Cần Sandbox client hợp lệ và domain đã xác minh.");
         string[] redirects=[];

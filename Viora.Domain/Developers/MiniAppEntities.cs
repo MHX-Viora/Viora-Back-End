@@ -40,6 +40,7 @@ public sealed class MiniAppDomainVerification : CreatedEntity
     public MiniAppDomainStatus Status { get; set; }
     public DateTime? VerifiedAt { get; set; }
     public DateTime? LastCheckedAt { get; set; }
+    // Deadline for an unverified challenge; ignored after successful verification.
     public DateTime ExpiresAt { get; set; }
     public DateTime? RevokedAt { get; set; }
     public string? LastErrorCode { get; set; }

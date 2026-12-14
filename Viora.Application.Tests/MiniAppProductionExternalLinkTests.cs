@@ -25,7 +25,7 @@ public sealed class MiniAppProductionExternalLinkTests
         var error = await Assert.ThrowsAsync<DeveloperAuthException>(() => service.PrepareAsync(f.SessionId, f.Credential, f.Nonce, f.Cookie, default));
         Assert.DoesNotContain("private provider", error.Message);
         var changed = new MiniAppReviewReadinessTests.Fetcher { DuringFetch = async () =>
-            await f.F.Db.MiniAppDomainVerifications.ExecuteUpdateAsync(s => s.SetProperty(x => x.ExpiresAt, f.F.Clock.Now.UtcDateTime)) };
+            await f.F.Db.MiniAppDomainVerifications.ExecuteUpdateAsync(s => s.SetProperty(x => x.RevokedAt, f.F.Clock.Now.UtcDateTime)) };
         await Assert.ThrowsAsync<DeveloperAuthException>(() => new MiniAppProductionExternalLinkService(f.Service(), changed, f.F.Clock)
             .PrepareAsync(f.SessionId, f.Credential, f.Nonce, f.Cookie, default));
     }

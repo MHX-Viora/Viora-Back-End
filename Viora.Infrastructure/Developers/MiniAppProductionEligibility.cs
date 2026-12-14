@@ -49,7 +49,7 @@ public static class MiniAppProductionEligibility
             var snapshot = target.Snapshot;
             if (snapshot.WebsiteUrl == null || snapshot.Domain == null ||
                 !await db.MiniAppDomainVerifications.AsNoTracking().AnyAsync(x => x.MiniAppId == appId &&
-                    x.Hostname == snapshot.Domain && x.Status == MiniAppDomainStatus.Verified && x.RevokedAt == null && x.ExpiresAt > now, ct))
+                    x.Hostname == snapshot.Domain && x.Status == MiniAppDomainStatus.Verified && x.RevokedAt == null, ct))
                 throw Unavailable();
             var current = await PublicationAsync(db, appId, now, ct);
             if (current.Publication.Id != target.Publication.Id || current.Publication.ConcurrencyToken != target.Publication.ConcurrencyToken ||

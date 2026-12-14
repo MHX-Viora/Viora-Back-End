@@ -69,7 +69,7 @@ public sealed class MiniAppPublishingReadinessTests
     public async Task LiveSafetyBlocksAnApprovedTarget(string change, string reason)
     {
         await using var f = await SandboxFixture.Create(); var approved = await Approved(f);
-        if (change == "domain") await f.Db.MiniAppDomainVerifications.ExecuteUpdateAsync(s => s.SetProperty(x => x.ExpiresAt, f.Clock.Now.UtcDateTime.AddSeconds(-1)));
+        if (change == "domain") await f.Db.MiniAppDomainVerifications.ExecuteUpdateAsync(s => s.SetProperty(x => x.RevokedAt, f.Clock.Now.UtcDateTime.AddSeconds(-1)));
         else await f.Db.MiniApps.ExecuteUpdateAsync(s => s.SetProperty(x => x.Status, MiniAppStatus.Suspended));
         var ready = (await MiniAppReviewReadinessTests.Service(f).PublicationAsync(f.Actor.Id, f.Source.Id, f.App.AppId, approved.VersionId, default)).Readiness;
         Assert.False(ready.CanPublish); Assert.Contains(reason, ready.BlockingReasons);

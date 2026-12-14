@@ -13,6 +13,25 @@ using Xunit;
 public sealed class MiniAppIntegrationTests
 {
     [Fact]
+    public async Task PermanentDomainVerificationPreservesLegacyProofFileAndReadiness()
+    {
+        await using var f = await Fixture.Create(); await f.Save();
+        var file = await f.Service.File(f.Owner, f.AppId, default); f.Fetcher.Body = file.Content;
+        await f.Service.Verify(f.Owner, f.AppId, default);
+        f.Clock.Offset = TimeSpan.FromDays(365);
+        var domain = await f.Service.Domain(f.Owner, f.AppId, default);
+        Assert.Equal("Verified", domain.Status); Assert.Null(domain.ExpiresAt); Assert.Null(domain.ErrorCode);
+        Assert.Equal(file, await f.Service.File(f.Owner, f.AppId, default));
+        Assert.Single(await f.Db.MiniAppDomainVerifications.ToListAsync());
+        Assert.Equal("passed", (await f.Service.Readiness(f.Owner, f.AppId, default)).Checks.Single(x => x.Key == "domain").Status);
+        Assert.Equal("Verified", (await f.Service.Verify(f.Owner, f.AppId, default)).Status);
+        f.Clock.Offset = TimeSpan.Zero; // New challenges use the lifecycle's system clock.
+        var regenerated = await f.Service.Regenerate(f.Owner, f.AppId, default);
+        Assert.Equal("Pending", regenerated.Status); Assert.NotNull(regenerated.ExpiresAt);
+        Assert.Equal("failed", (await f.Service.Readiness(f.Owner, f.AppId, default)).Checks.Single(x => x.Key == "domain").Status);
+    }
+
+    [Fact]
     public async Task RegenerationPreservesHistoryAndDatabaseAllowsOnlyOneActiveChallengePerHostname()
     {
         await using var f = await Fixture.Create(); await f.Save();
@@ -98,8 +117,8 @@ public sealed class MiniAppIntegrationTests
         f.Fetcher.PolicyError = "FILE_NOT_FOUND";
         Assert.False((await f.Service.Readiness(f.Owner, f.AppId, default)).ConfigurationReady);
         f.Clock.Offset = TimeSpan.FromDays(31);
-        Assert.Equal("Expired", (await f.Service.Domain(f.Owner, f.AppId, default)).Status);
-        Assert.Equal("failed", (await f.Service.Readiness(f.Owner, f.AppId, default)).Checks.Single(x => x.Key == "domain").Status);
+        Assert.Equal("Verified", (await f.Service.Domain(f.Owner, f.AppId, default)).Status);
+        Assert.Equal("passed", (await f.Service.Readiness(f.Owner, f.AppId, default)).Checks.Single(x => x.Key == "domain").Status);
     }
     [Fact]
     public async Task ChallengeExpiryDuringFetchCannotBecomeVerified()

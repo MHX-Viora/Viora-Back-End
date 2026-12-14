@@ -72,7 +72,7 @@ public sealed class MiniAppProductionGrantTests
         var receipt = await MiniAppProductionLaunchTests.Service(f, provider, bindings, new MiniAppReviewReadinessTests.Fetcher())
             .LaunchAsync(f.App.AppId, MiniAppProductionActor.Anonymous, new(Guid.NewGuid(), "Web", prepared.Public.BindingId, prepared.Public.BrowserNonce), default);
         if (change == "audience") await f.Db.Set<MiniAppProductionLaunchGrant>().ExecuteUpdateAsync(s => s.SetProperty(x => x.Audience, "https://other.example.com"));
-        if (change == "domain") await f.Db.MiniAppDomainVerifications.ExecuteUpdateAsync(s => s.SetProperty(x => x.ExpiresAt, f.Clock.Now.UtcDateTime));
+        if (change == "domain") await f.Db.MiniAppDomainVerifications.ExecuteUpdateAsync(s => s.SetProperty(x => x.RevokedAt, f.Clock.Now.UtcDateTime));
         if (change == "expiry") f.Clock.Now += TimeSpan.FromSeconds(31);
         await Assert.ThrowsAsync<DeveloperAuthException>(() => Service(f, bindings).RedeemAsync(receipt.Grant,
             change == "nonce" ? other.Public.BrowserNonce : prepared.Public.BrowserNonce,

@@ -41,7 +41,7 @@ public sealed class MiniAppProductionRuntimeTests
     public async Task LiveAuthorityChangeHaltsContextAndPersistsOneInvalidation(string change)
     {
         await using var f = await ProductionRuntimeFixture.Create(); var db = f.F.Db;
-        if (change == "domain") await db.MiniAppDomainVerifications.ExecuteUpdateAsync(s => s.SetProperty(x => x.ExpiresAt, f.F.Clock.Now.UtcDateTime));
+        if (change == "domain") await db.MiniAppDomainVerifications.ExecuteUpdateAsync(s => s.SetProperty(x => x.RevokedAt, f.F.Clock.Now.UtcDateTime));
         if (change == "unpublish") await db.MiniAppPublications.ExecuteUpdateAsync(s => s.SetProperty(x => x.Status, MiniAppPublicationStatus.UnpublishedByOwner).SetProperty(x => x.UnpublishedAt, DateTime.UtcNow));
         if (change == "developer") await db.DeveloperAccounts.ExecuteUpdateAsync(s => s.SetProperty(x => x.Status, DeveloperStatus.Suspended));
         await Assert.ThrowsAsync<DeveloperAuthException>(() => f.Service().ContextAsync(f.SessionId, f.Credential, f.Nonce, f.Cookie, default));

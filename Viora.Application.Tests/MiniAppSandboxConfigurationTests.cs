@@ -82,7 +82,7 @@ public sealed class MiniAppSandboxConfigurationTests
     public async Task FailedConfigurationGatesAreReportedWithoutLaunching(string change)
     {
         await using var f=await SandboxFixture.Create();await CompleteMetadata(f);var fetcher=new Fetcher();
-        switch(change){case "metadata":f.App.SupportEmail="bad";break;case "legal":fetcher.Error="REDIRECT_REJECTED";break;case "domain":f.Proof.ExpiresAt=f.Clock.Now.UtcDateTime;break;case "client":f.Client.SandboxEnabled=false;break;case "environment":f.Client.Environment=MiniAppOAuthEnvironment.Production;break;}
+        switch(change){case "metadata":f.App.SupportEmail="bad";break;case "legal":fetcher.Error="REDIRECT_REJECTED";break;case "domain":f.Proof.RevokedAt=f.Clock.Now.UtcDateTime;break;case "client":f.Client.SandboxEnabled=false;break;case "environment":f.Client.Environment=MiniAppOAuthEnvironment.Production;break;}
         await f.Db.SaveChangesAsync();var result=await Service(f,fetcher).ReadinessAsync(f.Actor,f.App.AppId,default);
         Assert.False(result.ConfigurationReady);Assert.False(result.ReadyForReview);
         Assert.Equal(change=="metadata",result.ReadyForSandbox);

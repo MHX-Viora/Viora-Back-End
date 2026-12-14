@@ -22,10 +22,10 @@ public sealed class MiniAppProductionCatalogTests
     {
         await using var f = await SandboxFixture.Create();
         var first = await AddUnitPublication(f, 'a');
-        var expired = await AddUnitPublication(f, 'b');
+        var revoked = await AddUnitPublication(f, 'b');
         var newest = await AddUnitPublication(f, 'c');
-        await f.Db.MiniAppDomainVerifications.Where(x => x.MiniAppId == expired.Id)
-            .ExecuteUpdateAsync(s => s.SetProperty(x => x.ExpiresAt, f.Clock.Now.UtcDateTime));
+        await f.Db.MiniAppDomainVerifications.Where(x => x.MiniAppId == revoked.Id)
+            .ExecuteUpdateAsync(s => s.SetProperty(x => x.RevokedAt, f.Clock.Now.UtcDateTime));
         var service = Service(f);
         var page = await service.ListAsync(new(1, 1), default);
         Assert.Equal(2, page.Total); Assert.Equal(newest.AppId, Assert.Single(page.Items).Id);

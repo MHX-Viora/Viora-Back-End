@@ -34,7 +34,7 @@ public sealed class MiniAppSandboxConfigurationService(AppDbContext db,MiniAppSa
 
     public async Task<SandboxReadinessDto> ReadinessAsync(SandboxActor actor,string appId,CancellationToken ct)
     {
-        var app=await access.RequireAsync(actor,appId,ct);var snapshot=await LoadAsync(app.Id,ct);var started=Now;
+        var app=await access.RequireAsync(actor,appId,ct);var snapshot=await LoadAsync(app.Id,ct);
         using var deadline=CancellationTokenSource.CreateLinkedTokenSource(ct);deadline.CancelAfter(TimeSpan.FromSeconds(30));
         var checks=new List<SandboxReadinessCheck>();
         try
@@ -50,7 +50,7 @@ public sealed class MiniAppSandboxConfigurationService(AppDbContext db,MiniAppSa
         {throw new DeveloperAuthException(504,"SANDBOX_CHECK_TIMEOUT","Kiểm tra cấu hình quá thời gian cho phép.");}
         await access.RequireAsync(actor,appId,ct);
         var current=await LoadAsync(app.Id,ct);
-        if(snapshot.Fingerprint!=current.Fingerprint || snapshot.Proof is { } proof && proof.ExpiresAt>started && proof.ExpiresAt<=Now)
+        if(snapshot.Fingerprint!=current.Fingerprint)
             throw new DeveloperAuthException(409,"SANDBOX_CONFIGURATION_CHANGED","Cấu hình vừa thay đổi. Hãy kiểm tra lại.");
         Guid? pinnedRun=null;
         if(evidence!=null){
@@ -95,7 +95,7 @@ public sealed class MiniAppSandboxConfigurationService(AppDbContext db,MiniAppSa
                 SandboxCheckKey.PrivacyPolicy=>Result(await PublicPageAsync(app.PrivacyPolicyUrl,ct)),
                 SandboxCheckKey.TermsOfService=>Result(await PublicPageAsync(app.TermsOfServiceUrl,ct)),
                 SandboxCheckKey.Domain=>Result(snapshot.Proof is {Status:MiniAppDomainStatus.Verified,RevokedAt:null} proof&&
-                    proof.Hostname==MiniAppDomainLifecycle.Host(app.WebsiteUrl)&&proof.ExpiresAt>Now),
+                    proof.Hostname==MiniAppDomainLifecycle.Host(app.WebsiteUrl)),
                 SandboxCheckKey.Environment=>Result(snapshot.Client is {Environment:MiniAppOAuthEnvironment.Sandbox,SandboxEnabled:true,RevokedAt:null}&&
                     app.Developer.Status==DeveloperStatus.Active&&app.Status is not (MiniAppStatus.Suspended or MiniAppStatus.Rejected)&&ValidPartner(app.WebsiteUrl)),
                 _=>new(SandboxCheckStatus.NotImplemented,SandboxMessageCode.MissingEvidence,SandboxEvidenceSource.Server)

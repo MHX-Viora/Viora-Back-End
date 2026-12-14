@@ -98,10 +98,14 @@ public sealed class MiniAppBridgeReviewTests
         Assert.Empty(await f.Db.MiniAppReviewRequests.ToArrayAsync());
     }
 
-    [Fact]
-    public async Task BridgeSubmitApprovePublishCatalogAndUnpublishUseTheSealedVersion()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task BridgeSubmitApprovePublishCatalogAndUnpublishUseTheSealedVersion(bool legacyExpiredDomain)
     {
-        await using var f = await SandboxFixture.Create(); var draft = await Draft(f); await Exchange(f);
+        await using var f = await SandboxFixture.Create();
+        if (legacyExpiredDomain) { f.Proof.ExpiresAt = f.Clock.Now.UtcDateTime.AddYears(-1); await f.Db.SaveChangesAsync(); }
+        var draft = await Draft(f); await Exchange(f);
         var readiness = Readiness(f);
         var submit = new MiniAppReviewSubmitRequest(Guid.NewGuid(), draft.Id, draft.ConcurrencyToken, f.App.Version);
         var submissions = new MiniAppReviewSubmissionService(f.Db, new(f.Db, f.Clock), readiness, f.Clock);

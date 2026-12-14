@@ -32,7 +32,7 @@ public sealed class MiniAppReviewApprovalTests
     public async Task UnsafeSealedTargetsCannotBeApproved(string change)
     {
         await using var f = await SandboxFixture.Create(); var current = await MiniAppReviewDecisionTests.Started(f);
-        if (change == "domain") await f.Db.MiniAppDomainVerifications.ExecuteUpdateAsync(s => s.SetProperty(x => x.ExpiresAt, f.Clock.Now.UtcDateTime.AddSeconds(-1)));
+        if (change == "domain") await f.Db.MiniAppDomainVerifications.ExecuteUpdateAsync(s => s.SetProperty(x => x.RevokedAt, f.Clock.Now.UtcDateTime.AddSeconds(-1)));
         if (change == "developer") await f.Db.DeveloperAccounts.ExecuteUpdateAsync(s => s.SetProperty(x => x.Status, DeveloperStatus.Suspended));
         if (change == "evidence") await f.Db.MiniAppReviewRequests.ExecuteUpdateAsync(s => s.SetProperty(x => x.EvidenceAttestationJson, "{}"));
         if (change == "hash") await f.Db.MiniAppVersions.ExecuteUpdateAsync(s => s.SetProperty(x => x.SnapshotHash, new string('0', 64)));
@@ -52,20 +52,20 @@ public sealed class MiniAppReviewApprovalTests
             new(Guid.NewGuid(), current.Review.ConcurrencyToken, null), default));
         Assert.Equal(MiniAppReviewStatus.InReview, await f.Db.MiniAppReviewRequests.Select(x => x.Status).SingleAsync());
     }
-    private sealed class ExpireProof(SandboxClock clock) : SaveChangesInterceptor
+    private sealed class RevokeProof(SandboxClock clock) : SaveChangesInterceptor
     {
-        public override ValueTask<InterceptionResult<int>> SavingChangesAsync(DbContextEventData e, InterceptionResult<int> result, CancellationToken ct = default)
+        public override async ValueTask<InterceptionResult<int>> SavingChangesAsync(DbContextEventData e, InterceptionResult<int> result, CancellationToken ct = default)
         {
-            if (e.Context!.ChangeTracker.Entries<MiniAppReviewAction>().Any(x => x.State == EntityState.Added && x.Entity.Action == MiniAppReviewActionKind.ReviewApproved)) clock.Now += TimeSpan.FromSeconds(2);
-            return base.SavingChangesAsync(e, result, ct);
+            if (e.Context!.ChangeTracker.Entries<MiniAppReviewAction>().Any(x => x.State == EntityState.Added && x.Entity.Action == MiniAppReviewActionKind.ReviewApproved))
+                await ((AppDbContext)e.Context).MiniAppDomainVerifications.ExecuteUpdateAsync(s => s.SetProperty(x => x.RevokedAt, clock.Now.UtcDateTime), ct);
+            return await base.SavingChangesAsync(e, result, ct);
         }
     }
     [Fact]
-    public async Task DomainExpiryDuringAuditRollsBackApprovalAndInbox()
+    public async Task DomainRevocationDuringAuditRollsBackApprovalAndInbox()
     {
         await using var f = await SandboxFixture.Create(); var current = await MiniAppReviewDecisionTests.Started(f);
-        await f.Db.MiniAppDomainVerifications.ExecuteUpdateAsync(s => s.SetProperty(x => x.ExpiresAt, f.Clock.Now.UtcDateTime.AddSeconds(1)));
-        await using var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseSqlite(f.Db.Database.GetDbConnection()).AddInterceptors(new ExpireProof(f.Clock)).Options);
+        await using var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseSqlite(f.Db.Database.GetDbConnection()).AddInterceptors(new RevokeProof(f.Clock)).Options);
         var service = new MiniAppReviewDecisionService(db, new(db, f.Clock), f.Clock, MiniAppReviewReadinessTests.Service(f, db: db));
         await Assert.ThrowsAsync<DeveloperAuthException>(() => service.ApproveAsync(current.Admin, current.Session, current.Review.Id,
             new(Guid.NewGuid(), current.Review.ConcurrencyToken, null), default));
